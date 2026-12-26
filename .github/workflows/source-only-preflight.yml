@@ -1,0 +1,43 @@
+name: Source-only preflight
+run-name: Source-only PR ${{ github.event.pull_request.number }} head ${{ github.event.pull_request.head.sha }} base ${{ github.event.pull_request.base.sha }} merge ${{ github.sha }}
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, edited, ready_for_review, converted_to_draft]
+
+permissions: {}
+
+concurrency:
+  group: source-only-preflight-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  observe:
+    name: Observe source-only eligibility
+    if: >-
+      startsWith(github.event.pull_request.title, '[source-only] ') &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.base.repo.full_name == github.repository &&
+      github.event.pull_request.head.sha != '' &&
+      github.event.pull_request.base.sha != '' &&
+      github.run_attempt == '1' &&
+      vars.LEGACY_DEPLOY_ENABLED != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Record this event only
+        run: echo 'Observation applies only to this pull request event.'
+
+  refuse:
+    name: Reject unconfirmed source-only eligibility
+    needs: observe
+    if: >-
+      !cancelled() &&
+      startsWith(github.event.pull_request.title, '[source-only] ') &&
+      needs.observe.result != 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Refuse an unconfirmed event
+        run: exit 1
