@@ -114,8 +114,8 @@ public sealed class WorkflowContractTests
     public void BuildAndTest_RejectsCommentedDependencySha()
     {
         AssertMutationRejected(
-            "ref: 173d63218d9142b34075bca87f5c6d933bcbdfb6",
-            "ref: main # 173d63218d9142b34075bca87f5c6d933bcbdfb6");
+            "ref: abfd1a32cd6b4e96cd7657eb662d90f0d3dd9de0",
+            "ref: main # abfd1a32cd6b4e96cd7657eb662d90f0d3dd9de0");
     }
 
     /// <summary>Checks legacy ServiceDefaults references and opt-in isolation of EF design-time dependencies from normal API builds.</summary>
@@ -353,7 +353,7 @@ internal static partial class WorkflowContractValidator
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["repository"] = "MALIEV-Co-Ltd/Legacy.Maliev.ServiceDefaults",
-                ["ref"] = "173d63218d9142b34075bca87f5c6d933bcbdfb6",
+                ["ref"] = "abfd1a32cd6b4e96cd7657eb662d90f0d3dd9de0",
                 ["path"] = ".dependencies/Legacy.Maliev.ServiceDefaults",
                 ["persist-credentials"] = "false",
             });

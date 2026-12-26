@@ -58,9 +58,9 @@ function Pinned-Checkout([string] $Repository, [string] $Directory, [string] $Sh
     return $path
 }
 
-$auth = Pinned-Checkout 'Legacy.Maliev.AuthService' 'auth' '8cdb634b3b0abdf18b9b826a0948dbfd98c66ea0'
+$auth = Pinned-Checkout 'Legacy.Maliev.AuthService' 'auth' 'e29b133987222bfbd1140f868a8518f4725de4c5'
 $runtime = Join-Path $boundary 'auth-runtime'
-$null = Pinned-Checkout 'Legacy.Maliev.ServiceDefaults' 'auth-runtime/Legacy.Maliev.ServiceDefaults' '8f4f5f27b226ffe406c4c79b1903742e8c2e7dd3'
+$null = Pinned-Checkout 'Legacy.Maliev.ServiceDefaults' 'auth-runtime/Legacy.Maliev.ServiceDefaults' '3fb1989f87c807f530c22182bfc0029bcd160fc3'
 $null = Pinned-Checkout 'Legacy.Maliev.CompatibilityContracts' 'auth-runtime/Legacy.Maliev.CompatibilityContracts' '78e48ffc4ee000df0510cba5e7c7a3c4c4d539d7'
 $output = Invoke-Bounded dotnet @('build', (Join-Path $auth 'Legacy.Maliev.AuthService.Api/Legacy.Maliev.AuthService.Api.csproj'), '-c', 'Release', '--nologo', '--no-incremental', '-warnaserror', '-p:UseLocalMalievDependencies=true', "-p:MalievWorkspaceRoot=$runtime")
 Write-Host $output
