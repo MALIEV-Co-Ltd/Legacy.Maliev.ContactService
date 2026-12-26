@@ -50,7 +50,7 @@ def source_pins():
         if raw != git(['show', 'HEAD:' + path]):
             raise RuntimeError('Tracked source drift before SDK admission')
         rows.append({'path': path, 'bytes': len(raw), 'sha256': hashlib.sha256(raw).hexdigest()})
-    for directory, expected in (('Legacy.Maliev.ServiceDefaults', '173d63218d9142b34075bca87f5c6d933bcbdfb6'),
+    for directory, expected in (('Legacy.Maliev.ServiceDefaults', 'abfd1a32cd6b4e96cd7657eb662d90f0d3dd9de0'),
                                 ('Legacy.Maliev.CompatibilityContracts', 'fe17b8cea8ace3eef5434f8b29c9038f5c975613')):
         if git(['-C', '.dependencies/' + directory, 'rev-parse', 'HEAD']).decode().strip() != expected:
             raise RuntimeError('Dependency exact pin changed')
