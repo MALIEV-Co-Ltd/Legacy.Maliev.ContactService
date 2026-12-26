@@ -3,7 +3,7 @@
 [![PR validation](https://github.com/MALIEV-Co-Ltd/Legacy.Maliev.ContactService/actions/workflows/pr-validation.yml/badge.svg)](https://github.com/MALIEV-Co-Ltd/Legacy.Maliev.ContactService/actions/workflows/pr-validation.yml)
 [![Main CI](https://github.com/MALIEV-Co-Ltd/Legacy.Maliev.ContactService/actions/workflows/ci-main.yml/badge.svg)](https://github.com/MALIEV-Co-Ltd/Legacy.Maliev.ContactService/actions/workflows/ci-main.yml)
 
-Temporary .NET 10 compatibility service extracted from `maliev-web`. It preserves
+Temporary .NET 11 compatibility service extracted from `maliev-web`. It preserves
 the legacy integer-key `Message` schema and `/Messages` JSON contract while the
 new `Maliev.ContactService` is developed independently.
 
@@ -45,6 +45,8 @@ Deployment is intentionally validation-only until a dedicated
 not be overwritten by this legacy compatibility service.
 
 ## Validate
+
+Install the .NET 11 SDK before running these commands.
 
 ```powershell
 dotnet restore
