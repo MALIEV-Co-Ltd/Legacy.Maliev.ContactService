@@ -1,4 +1,7 @@
 using System.Diagnostics;
+using System.Diagnostics.Metrics;
+using System.Globalization;
+using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -6,6 +9,9 @@ using System.Runtime.ExceptionServices;
 using Xunit.Abstractions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using OpenTelemetry.Metrics;
 
 namespace Legacy.Maliev.ContactService.Tests.Startup;
 
@@ -85,11 +91,17 @@ public sealed class StartupFailureAcceptanceTests(ITestOutputHelper output)
             custody.Stderr = ReadBoundedAsync(custody.StderrReader, custody.Readers.Token);
             custody.Pid = child.Id;
             custody.Birth = child.StartTime.ToUniversalTime();
-            ObserveOwnedExecutable(custody);
             if (requireRuntime11)
             {
                 await ContactRuntimeProcessIdentity.AwaitReceiptAsync(
                     () => File.Exists(runtimeReceipt), () => child.HasExited, custody.Readers.Token);
+            }
+
+            // The runtime hook holds the child until acknowledgement. Inspect the loaded image
+            // while it is waiting, before validating the receipt and allowing startup to continue.
+            ObserveOwnedExecutable(custody);
+            if (requireRuntime11)
+            {
                 var ticks = ContactRuntimeProcessIdentity.ParseStartTicks(
                     await File.ReadAllTextAsync($"/proc/{child.Id}/stat", custody.Readers.Token));
                 using var identity = JsonDocument.Parse(await File.ReadAllTextAsync(runtimeReceipt, custody.Readers.Token));
@@ -249,6 +261,51 @@ public sealed class StartupFailureAcceptanceTests(ITestOutputHelper output)
             ["Observability:RuntimeMetricsEnabled"] = "false"
         };
     }
+
+    /// <summary>Checks that the real messages endpoint exports both integer and double measurements.</summary>
+    /// <returns>A task that completes after checking the counter, gauge and histogram samples.</returns>
+    [Fact]
+    public async Task MessagesMetrics_ReturnsCounterGaugeAndHistogramSamples()
+    {
+        var prefix = $"contact_{Guid.NewGuid():N}";
+        using var meter = new Meter(prefix, "1.0.0");
+        await using var factory = new WebApplicationFactory<Program>();
+        await using var host = factory.WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Production");
+            foreach (var (key, value) in Settings()) builder.UseSetting(key, value);
+            builder.ConfigureTestServices(services =>
+                services.ConfigureOpenTelemetryMeterProvider(metrics => metrics.AddMeter(meter.Name)));
+        });
+        using var client = host.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+
+        meter.CreateCounter<long>($"{prefix}_operations").Add(7);
+        meter.CreateGauge<double>($"{prefix}_fraction").Record(2.75);
+        meter.CreateHistogram<double>($"{prefix}_duration").Record(0.375);
+
+        client.DefaultRequestHeaders.Accept.ParseAdd("text/plain; version=0.0.4");
+        using var response = await client.GetAsync("/messages/metrics");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        var lines = body.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        Assert.NotEmpty(lines);
+        Assert.Equal("text/plain", response.Content.Headers.ContentType?.MediaType);
+        AssertSample($"{prefix}_operations_total", 7);
+        AssertSample($"{prefix}_fraction", 2.75);
+        AssertSample($"{prefix}_duration_count", 1);
+        AssertSample($"{prefix}_duration_sum", 0.375);
+
+        void AssertSample(string name, double expected)
+        {
+            var line = Assert.Single(lines, row => row.StartsWith(name + " ", StringComparison.Ordinal)
+                || row.StartsWith(name + "{", StringComparison.Ordinal));
+            // Ignore optional scope labels and the optional timestamp after the numeric value.
+            var start = line[name.Length] == '{' ? line.IndexOf('}') + 1 : name.Length;
+            var value = line[start..].TrimStart().Split(' ', 2)[0];
+            Assert.Equal(expected, double.Parse(value, CultureInfo.InvariantCulture));
+        }
+    }
+
     /// <summary>Checks normal production host interception, public liveness, protected contact reads, and preservation of the existing exit code.</summary>
     /// <returns>A task that completes when normal host liveness, authorization, and exit-code preservation assertions finish.</returns>
     [Fact]
