@@ -91,11 +91,17 @@ public sealed class StartupFailureAcceptanceTests(ITestOutputHelper output)
             custody.Stderr = ReadBoundedAsync(custody.StderrReader, custody.Readers.Token);
             custody.Pid = child.Id;
             custody.Birth = child.StartTime.ToUniversalTime();
-            ObserveOwnedExecutable(custody);
             if (requireRuntime11)
             {
                 await ContactRuntimeProcessIdentity.AwaitReceiptAsync(
                     () => File.Exists(runtimeReceipt), () => child.HasExited, custody.Readers.Token);
+            }
+
+            // The runtime hook holds the child until acknowledgement. Inspect the loaded image
+            // while it is waiting, before validating the receipt and allowing startup to continue.
+            ObserveOwnedExecutable(custody);
+            if (requireRuntime11)
+            {
                 var ticks = ContactRuntimeProcessIdentity.ParseStartTicks(
                     await File.ReadAllTextAsync($"/proc/{child.Id}/stat", custody.Readers.Token));
                 using var identity = JsonDocument.Parse(await File.ReadAllTextAsync(runtimeReceipt, custody.Readers.Token));
