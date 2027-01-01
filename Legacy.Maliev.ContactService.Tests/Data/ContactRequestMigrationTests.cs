@@ -13,7 +13,7 @@ namespace Legacy.Maliev.ContactService.Tests.Data;
 /// <summary>Checks PostgreSQL contact-request pagination, update tracking, repeatable migration application, and native xmin concurrency storage.</summary>
 public sealed class ContactRequestMigrationTests
 {
-    /// <summary>Checks that PostgreSQL applies contact-content search, descending identifier sorting, and server-side pagination without tracking result entities.</summary>
+    /// <summary>Checks untracked PostgreSQL search and pagination by descending ID and by creation date in both directions, with stable ID ordering for tied and missing dates.</summary>
     /// <returns>A task that completes after asserting filtered row counts, exact page identifiers, LIMIT and OFFSET SQL, and an empty change tracker.</returns>
     [Fact]
     public async Task Paginated_query_filters_sorts_and_pages_in_postgres()
@@ -52,6 +52,37 @@ public sealed class ContactRequestMigrationTests
         Assert.Contains(commands.Commands, command => command.Contains("LIMIT", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(commands.Commands, command => command.Contains("OFFSET", StringComparison.OrdinalIgnoreCase));
         Assert.Empty(context.ChangeTracker.Entries());
+
+        // Exercise ties across page boundaries, including legacy rows with no creation date.
+        var early = new DateTime(2026, 1, 1);
+        var late = early.AddDays(1);
+        await context.Messages.ExecuteUpdateAsync(setters => setters.SetProperty(
+            message => message.CreatedDate,
+            message => message.Id <= 10 ? (DateTime?)null : message.Id <= 20 ? late : early));
+
+        var undated = Enumerable.Range(1, 10);
+        var newest = Enumerable.Range(11, 10);
+        var oldest = Enumerable.Range(21, 10);
+        await AssertPagesAsync(ContactRequestSortType.MessageCreatedDate_Ascending, [.. undated, .. oldest, .. newest]);
+        await AssertPagesAsync(ContactRequestSortType.MessageCreatedDate_Descending, [.. newest, .. oldest, .. undated]);
+        Assert.Empty(context.ChangeTracker.Entries());
+
+        async Task AssertPagesAsync(ContactRequestSortType sort, int[] expected)
+        {
+            var ids = new List<int>();
+            for (var index = 1; index <= 6; index++)
+            {
+                var result = await repository.GetPaginatedAsync(sort, "quote", index, 5, CancellationToken.None);
+                Assert.Equal(30, result.TotalItems);
+                Assert.Equal(6, result.TotalPages);
+                Assert.Equal(index, result.PageIndex);
+                Assert.Equal(5, result.Items.Count);
+                ids.AddRange(result.Items.Select(message => message.Id));
+            }
+
+            Assert.Equal(Enumerable.Range(1, 30), ids.Order());
+            Assert.Equal(expected, ids);
+        }
     }
 
     /// <summary>Checks that a single request read remains untracked and a later explicitly tracked update persists changed message content.</summary>
